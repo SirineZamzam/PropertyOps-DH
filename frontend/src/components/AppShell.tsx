@@ -18,6 +18,7 @@ import {
   BadgeDollarSign,
   Repeat2,
   WalletCards,
+  Files,
 } from "lucide-react";
 
 import { useEffect, useState } from "react";
@@ -109,6 +110,11 @@ export function AppShell() {
       label: "Expenses",
       to: "/app/expenses",
       icon: ReceiptText,
+    },
+    {
+      label: "Documents",
+      to: "/app/documents",
+      icon: Files,
     },
     {
       label: "Rent",

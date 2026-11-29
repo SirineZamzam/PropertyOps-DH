@@ -64,6 +64,12 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
 
+      - name: Install Tesseract OCR
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr
+          tesseract --version
+
       - name: Install backend dependencies
         working-directory: backend
         run: |
@@ -84,6 +90,11 @@ jobs:
         working-directory: backend
         run: |
           python -m pytest tests -q
+
+      - name: Build backend Docker image
+        working-directory: backend
+        run: |
+          docker build --tag propertyops-api:ci .
 
 
   frontend:

@@ -53,6 +53,8 @@ from app.models.ai_insight_evidence import (
     AIInsightEvidence,
 )
 
+from app.models.document import Document
+
 
 config.set_main_option(
     "sqlalchemy.url",
