@@ -4,10 +4,11 @@
 
 ```text
 Frontend        Vercel
-Backend         Render
+Backend         Render (Docker)
 Database        Neon PostgreSQL
 Payments        Stripe test mode
 AI              Gemini
+Document storage Backblaze B2 (private S3-compatible bucket)
 Source control  GitHub
 CI              GitHub Actions
 ```
@@ -39,25 +40,29 @@ https://propertyops-api-1du2.onrender.com/api/stripe/webhook
 
 ## Render Backend
 
-Root directory:
+Deploy the backend as a Docker service.
+
+Render settings:
 
 ```text
-backend
+Runtime: Docker
+Root Directory: backend
+Dockerfile Path: ./Dockerfile
 ```
 
-Build command:
+Do not configure separate build or start commands. The Dockerfile:
 
-```bash
-pip install -r requirements.txt
-```
+- Installs Python dependencies.
+- Installs Tesseract OCR.
+- Runs as a non-root application user.
+- Runs `alembic upgrade head` before starting Uvicorn.
+- Listens on the Render-provided `PORT`.
 
-Start command:
-
-```bash
-alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
-```
+GitHub Actions also builds the backend Docker image during CI.
 
 ## Render Environment
+
+Configure these variables in the Render service environment:
 
 ```env
 DATABASE_URL=postgresql+psycopg://...
@@ -83,6 +88,33 @@ AI_TIMEOUT_SECONDS=30
 ```
 
 Do not add a trailing slash to `FRONTEND_ORIGIN` or `FRONTEND_URL`.
+
+## Document Storage
+
+Production document uploads must use the private Backblaze B2 bucket. Render's application filesystem is not persistent storage.
+
+Configure these additional Render environment variables:
+
+```env
+DOCUMENT_STORAGE_BACKEND=s3
+DOCUMENT_STORAGE_DIR=storage/documents
+MAX_DOCUMENT_SIZE_MB=10
+
+B2_ENDPOINT_URL=https://s3.eu-central-003.backblazeb2.com
+B2_BUCKET_NAME=propertyops-documents
+B2_KEY_ID=...
+B2_APPLICATION_KEY=...
+```
+
+Use the actual B2 application key credentials from your private credential storage. Never commit them or put real credentials in this document.
+
+The B2 application key must have access to the `propertyops-documents` bucket.
+
+The Docker image includes Tesseract OCR and configures:
+
+```text
+TESSERACT_CMD=/usr/bin/tesseract
+```
 
 ## Vercel Frontend
 
@@ -155,7 +187,11 @@ Public registration cannot create an admin.
 After production migrations finish, create the one admin from the Render service shell:
 
 ```bash
-python -m scripts.create_admin   --email "admin@propertyops.dev"   --password "<PRIVATE_PRODUCTION_ADMIN_PASSWORD>"   --first-name "PropertyOps"   --last-name "Admin"
+python -m scripts.create_admin \
+  --email "admin@propertyops.dev" \
+  --password "<PRIVATE_PRODUCTION_ADMIN_PASSWORD>" \
+  --first-name "PropertyOps" \
+  --last-name "Admin"
 ```
 
 Use a private password that is not stored in the repository.
@@ -192,33 +228,40 @@ git status
 
 ## Release Procedure
 
-### 1. Final branch
+### 1. Feature branch
 
-Complete regression and documentation on:
+Complete implementation, regression checks, and documentation on:
 
 ```text
-chore/final-regression-production
+feature/document-ai
 ```
 
-Commit and push.
+Review the complete diff before committing.
 
 ### 2. Development
 
-Merge the final branch into `development`.
+Open a pull request from `feature/document-ai` into `development`.
 
-Push and verify GitHub Actions is green.
+Wait for GitHub Actions to pass, including:
+
+- Backend syntax check and migrations.
+- Backend tests.
+- Frontend lint and build.
+- Backend Docker image build.
+
+Merge only after review and successful CI.
 
 ### 3. Main
 
-Merge `development` into `main`.
+Open a pull request from `development` into `main`.
 
-Push and verify GitHub Actions on `main`.
+Wait for GitHub Actions to pass again. Merge only after review and successful CI.
 
 ### 4. Render / Neon
 
-Render deploys `main`.
+Render deploys from `main`.
 
-Watch the deploy logs and confirm Alembic completes before Uvicorn starts.
+Watch the deployment logs and confirm Alembic migrations complete before Uvicorn starts.
 
 Health must return:
 
@@ -226,15 +269,17 @@ Health must return:
 {"status":"ok"}
 ```
 
+Confirm the Render environment contains the production database, Gemini, and Backblaze B2 settings.
+
 ### 5. Vercel
 
-Confirm production deploy uses `main`.
+Confirm production deployment uses `main`.
 
 Verify the frontend in an incognito/private browser.
 
 ### 6. Stripe
 
-Confirm the test-mode webhook has all rent + subscription events enabled and recent deliveries return successful responses.
+Confirm the test-mode webhook has all rent and subscription events enabled and recent deliveries return successful responses.
 
 ### 7. Admin
 
@@ -248,62 +293,81 @@ Run the checklist below.
 
 ### Infrastructure
 
-- Render service is Live
-- `/health` returns `ok`
-- `/docs` opens
-- production migrations completed
-- Vercel deployment is Ready
-- frontend is public
-- nested route refresh works
+- Render service is Live.
+- `/health` returns `ok`.
+- `/docs` opens.
+- Production migrations completed.
+- Vercel deployment is Ready.
+- Frontend is public.
+- Nested route refresh works.
+- Render can access the private B2 bucket.
 
 ### Authentication / Authorization
 
-- owner can register
-- owner sees plan-choice screen
-- owner can login
-- tenant can login
-- admin can login
-- logged-out protected routes are blocked
-- tenant cannot enter owner/admin resources
-- owner cannot enter admin resources
-- admin cannot enter owner-only routes
+- Owner can register.
+- Owner sees plan-choice screen.
+- Owner can login.
+- Tenant can login.
+- Admin can login.
+- Logged-out protected routes are blocked.
+- Tenant cannot enter owner/admin resources.
+- Owner cannot enter admin resources.
+- Admin cannot enter owner-only routes.
 
 ### Owner
 
-- overview loads
-- properties/buildings/units load
-- people/leases load
-- tenant management loads
-- lease creation generates obligations
-- maintenance loads
-- property expenses work
-- general expenses work
-- financial overview updates
-- rent page loads
-- manual cash payment works
-- PDF receipt works
-- subscription page loads
-- plan/usage badge loads
+- Overview loads.
+- Properties/buildings/units load.
+- People/leases load.
+- Tenant management loads.
+- Lease creation generates obligations.
+- Maintenance loads.
+- Property expenses work.
+- General expenses work.
+- Financial overview updates.
+- Rent page loads.
+- Manual cash payment works.
+- PDF receipt works.
+- Subscription page loads.
+- Plan/usage badge loads.
+
+### Document Intelligence
+
+- Owner can upload a valid PDF invoice.
+- Owner can upload a valid JPEG or PNG invoice.
+- Unsupported file types and invalid file signatures are rejected.
+- Oversized files are rejected.
+- Duplicate uploads for the same owner and property are rejected.
+- Uploaded files persist in the private B2 bucket.
+- Document processing reaches `REVIEW_REQUIRED` or a clearly reported `FAILED` state.
+- Extracted invoice fields and line items can be reviewed and edited.
+- Missing or invalid required fields prevent approval.
+- No expenses are created before approval.
+- Approval creates the expected linked expenses.
+- Repeated approval does not create duplicate expenses.
+- Rejected documents do not create expenses.
+- One owner cannot view, download, edit, approve, or delete another owner's documents.
+- Approved documents cannot be deleted.
 
 ### Tenant
 
-- active home/lease loads
-- owner contact displays
-- only unpaid obligations are shown
-- rent Checkout opens
-- verified paid rent appears in history
-- PDF receipt downloads
-- maintenance creation/tracking works
+- Active home/lease loads.
+- Owner contact displays.
+- Only unpaid obligations are shown.
+- Rent Checkout opens.
+- Verified paid rent appears in history.
+- PDF receipt downloads.
+- Maintenance creation/tracking works.
 
 ### Admin
 
-- overview loads
-- owners table loads
-- plan/status/usage columns load
-- owner deactivate/reactivate works
-- plans page loads
-- subscriptions page loads
-- subscription-payment page loads
+- Overview loads.
+- Owners table loads.
+- Plan/status/usage columns load.
+- Owner deactivate/reactivate works.
+- Plans page loads.
+- Subscriptions page loads.
+- Subscription-payment page loads.
 
 ## Rent Stripe Production Test
 
@@ -340,8 +404,8 @@ Use a fresh owner.
 7. Confirm sidebar shows Standard.
 8. Confirm Standard property allowance is active.
 9. Confirm owner subscription-payment history shows a `PAID` invoice.
-10. Confirm Admin → Subscriptions shows `ACTIVE`.
-11. Confirm Admin → Subscription payments shows the invoice.
+10. Confirm Admin > Subscriptions shows `ACTIVE`.
+11. Confirm Admin > Subscription payments shows the invoice.
 12. Optionally schedule cancellation, then immediately click **Keep subscription** to verify the period-end cancellation toggle without ending the demo subscription.
 
 ## Gemini Production Test
@@ -375,6 +439,10 @@ Check sidebar/mobile menu, modals, horizontally scrollable tables, subscription 
 ### Render migration failure
 
 Read the exact Alembic/PostgreSQL error before changing production data. Do not manually delete schema objects or stamp revisions blindly.
+
+### Document upload or processing failure
+
+Check Render logs, B2 endpoint and credentials, bucket permissions, document storage configuration, Tesseract availability, and Gemini key/model/quota.
 
 ### Rent remains PROCESSING
 
@@ -410,13 +478,13 @@ Check Gemini key/model/quota, timeout settings, operational history, and Render 
 
 For an application regression:
 
-1. identify the last known-good commit
-2. revert or redeploy application code
-3. do not blindly downgrade destructive database migrations
-4. verify schema compatibility
-5. prefer a forward-fix migration when schema repair is required
-6. rerun production smoke tests
+1. Identify the last known-good commit.
+2. Revert or redeploy application code.
+3. Do not blindly downgrade destructive database migrations.
+4. Verify schema compatibility.
+5. Prefer a forward-fix migration when schema repair is required.
+6. Rerun production smoke tests.
 
 ## Secret Handling
 
-Never commit database credentials, JWT secrets, Stripe keys, webhook secrets, Gemini keys, or real `.env` files.
+Never commit database credentials, JWT secrets, Stripe keys, webhook secrets, Gemini keys, B2 credentials, or real `.env` files.

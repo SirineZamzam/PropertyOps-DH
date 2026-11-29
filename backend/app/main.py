@@ -34,6 +34,7 @@ from app.api.routes.maintenance import (
 from app.api.routes.tenant_maintenance import (
     router as tenant_maintenance_router,
 )
+from app.api.routes import documents
 
 from app.api.routes import (
     account_profiles,
@@ -214,4 +215,10 @@ app.include_router(
     ai_analysis.router,
     prefix="/api",
     tags=["AI Analysis"],
+)
+
+app.include_router(
+    documents.router,
+    prefix="/api",
+    tags=["Documents"],
 )

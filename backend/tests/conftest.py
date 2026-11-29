@@ -62,6 +62,7 @@ from app.models.subscription_plan import (
 from app.models.unit import Unit
 from app.models.user import User
 
+from app.models.document import Document
 
 test_engine = create_engine(
     settings.test_database_url,
@@ -143,6 +144,12 @@ def db():
         session.execute(
             delete(
                 RentObligation
+            )
+        )
+
+        session.execute(
+            delete(
+                Document
             )
         )
 

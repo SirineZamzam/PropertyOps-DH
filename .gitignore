@@ -19,3 +19,6 @@ frontend/dist/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Uploaded document storage
+backend/storage/

@@ -1,7 +1,15 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text, func
+from sqlalchemy import (
+    Date,
+    DateTime,
+    ForeignKey,
+    Numeric,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -32,6 +40,12 @@ class Expense(Base):
 
     maintenance_id: Mapped[int | None] = mapped_column(
         ForeignKey("maintenance.id"),
+        nullable=True,
+        index=True,
+    )
+
+    document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )
@@ -74,5 +88,10 @@ class Expense(Base):
 
     maintenance = relationship(
         "Maintenance",
+        back_populates="expenses",
+    )
+
+    document = relationship(
+        "Document",
         back_populates="expenses",
     )
