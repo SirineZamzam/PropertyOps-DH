@@ -46,6 +46,9 @@ import RentPage from "./pages/RentPage";
 import TenantHomePage from "./pages/TenantHomePage";
 import SettingsPage from "./pages/SettingsPage";
 
+import DocumentsPage from "./pages/DocumentsPage";
+import DocumentReviewPage from "./pages/DocumentReviewPage";
+
 
 function WorkspaceRedirect() {
   const {
@@ -228,6 +231,24 @@ export default function App() {
           element={
             <RoleRoute role="OWNER">
               <ExpensesPage />
+            </RoleRoute>
+          }
+        />
+
+        <Route
+          path="documents"
+          element={
+            <RoleRoute role="OWNER">
+              <DocumentsPage />
+            </RoleRoute>
+          }
+        />
+
+        <Route
+          path="documents/:documentId"
+          element={
+            <RoleRoute role="OWNER">
+              <DocumentReviewPage />
             </RoleRoute>
           }
         />
